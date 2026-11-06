@@ -6,6 +6,10 @@ project(app_template)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+add_executable(dual_mesh dual_mesh.cpp)
+target_link_libraries(dual_mesh diskpp::diskpp)
+install(TARGETS dual_mesh RUNTIME DESTINATION bin)
+
 add_executable(mesh2silo mesh2silo.cpp)
 target_link_libraries(mesh2silo diskpp::diskpp)
 install(TARGETS mesh2silo RUNTIME DESTINATION bin)

@@ -1,0 +1,171 @@
+/*
+ * DISK++, a template library for DIscontinuous SKeletal methods.
+ *
+ * Matteo Cicuttin (C) 2026
+ * matteo.cicuttin@polito.it
+ *
+ * Politecnico di Torino - DISMA
+ * Dipartimento di Matematica
+ */
+
+#include <iostream>
+#include <optional>
+
+#include <getopt.h>
+
+#include "diskpp/mesh/mesh.hpp"
+#include "diskpp/mesh/meshgen.hpp"
+#include "diskpp/mesh/mesh_dual.hpp"
+#include "diskpp/quadratures/quadratures.hpp"
+#include "diskpp/solvers/direct_solvers.hpp"
+#include "diskpp/solvers/eigensolvers.hpp"
+#include "diskpp/output/silo.hpp"
+#include "diskpp/methods/hho_slapl.hpp"
+#include "sgr/sgr.hpp"
+
+#include "bm.hpp"
+
+template<typename Mesh>
+struct source;
+
+template<disk::mesh_2D Mesh>
+struct source<Mesh> {
+    using point_type = typename Mesh::point_type;
+    auto operator()(const point_type& pt) const {
+        auto sx = std::sin(M_PI*pt.x());
+        auto sy = std::sin(M_PI*pt.y());
+        return 2.0*M_PI*M_PI*sx*sy;
+    }
+};
+
+template<typename Mesh>
+struct solution;
+
+template<disk::mesh_2D Mesh>
+struct solution<Mesh> {
+    using point_type = typename Mesh::point_type;
+    auto operator()(const point_type& pt) const {
+        auto sx = std::sin(M_PI*pt.x());
+        auto sy = std::sin(M_PI*pt.y());
+        return sx*sy;
+    }
+};
+
+int main(int argc, char **argv)
+{
+    bool shake_mesh = false;
+    double divisor = 10.0;
+    size_t level = 1;
+    std::optional<unsigned int> seed;
+
+    int ch;
+    while ( (ch = getopt(argc, argv, "d:l:r:s")) != -1 )
+    {
+        switch(ch)
+        {
+            case 'd':
+                divisor = std::abs(std::stod(optarg));
+                break;
+
+            case 'l':
+                level = std::stoull(optarg);
+                break;
+
+            case 'r':
+                seed = std::stoi(optarg);
+                break;
+
+            case 's':
+                shake_mesh = true;
+                break;
+
+            case '?':
+            default:
+                std::cout << "Invalid option" << std::endl;
+                return 1;
+        }
+    }
+    
+    using T = double;
+    using mesh_type = disk::generic_mesh<T,2>;
+    using point_type = typename mesh_type::point_type;
+    using bmcd = disk::bm_cell_data<mesh_type>;
+    using bmbasis = typename bmcd::basis_type;
+    using bmgradient = typename bmcd::gradient_type;
+
+    mesh_type msh;
+    auto mesher = disk::make_fvca5_hex_mesher(msh);
+    mesher.make_level(level);
+    auto avgh = disk::average_diameter(msh);
+
+    if (shake_mesh) {
+        disk::shake(msh, avgh/divisor, seed);
+    }
+    
+    source<mesh_type> f;
+
+    disk::silo_database silo;
+    silo.create("bm_poisson.silo");
+    silo.add_mesh(msh, "mesh");
+
+    disk::hho::slapl::degree_info di(0);
+    auto assm = disk::hho::slapl::make_assembler(msh, di);
+
+    std::vector<bmcd> local_cell_data;
+
+    for (size_t i = 0; i < msh.cells_size(); i++) {
+        const auto& cl = msh.cell_at(i);
+        auto bar = barycenter(msh, cl);
+        auto pts = points(msh, cl);
+
+        local_cell_data.emplace_back(msh, cl);
+        const bmcd& cdata = local_cell_data.back();
+        auto Ne = cdata.complex_vertices.size(); 
+        disk::dynamic_matrix<T> lhs = disk::dynamic_matrix<T>::Zero(Ne, Ne);
+        disk::dynamic_vector<T> rhs = disk::dynamic_vector<T>::Zero(Ne);
+
+        auto qps = integrate(msh, cl, 2*Ne);
+        for (auto& qp : qps) {
+            auto [B1, gB1] = cdata.eval_bases(qp.point());
+            lhs += qp.weight() * gB1 * gB1.transpose();
+            rhs += qp.weight() * f(qp.point()) * B1;
+        }
+
+        assm.assemble(msh, cl, lhs, rhs);
+    }
+    assm.finalize();
+
+
+    disk::dynamic_vector<T> sol;
+    disk::solvers::sparse_lu(assm.LHS, assm.RHS, sol);
+
+    std::vector<T> u_data;
+
+    T L2err = 0.0;
+    auto u = solution<mesh_type>();
+
+    for (size_t i = 0; i < msh.cells_size(); i++) {
+        auto cl = msh.cell_at(i);
+        const bmcd& cdata = local_cell_data[i];
+        auto Ne = cdata.complex_vertices.size(); 
+
+        auto [B1, gB1] = cdata.eval_bases(barycenter(msh, cl));
+    
+        auto locsol = assm.take_local_solution(msh, cl, sol);
+        u_data.push_back( locsol.dot(B1) );
+
+        auto qps = integrate(msh, cl, 2*Ne);
+        for (auto& qp : qps) {
+            auto [B2, gB2] = cdata.eval_bases(qp.point());
+            auto uh = locsol.dot(B2);
+            L2err += qp.weight() * (uh - u(qp.point())) * (uh - u(qp.point()));
+        }
+    }
+
+    silo.add_variable("mesh", "u", u_data, disk::zonal_variable_t);
+
+    std::cout << "h = " << disk::average_diameter(msh) << ", ";
+    std::cout << "L2 error = " << std::sqrt(L2err) << std::endl;
+
+    return 0;
+}

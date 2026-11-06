@@ -155,7 +155,7 @@ public:
     simple_mesher(mesh_type& msh)
         : storage( msh.backend_storage() )
     {
-        init_pattern_2();
+        init_pattern_1();
     }
 
     void refine(void)
