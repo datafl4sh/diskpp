@@ -15,11 +15,13 @@
 
 #include "diskpp/mesh/mesh.hpp"
 #include "diskpp/mesh/meshgen.hpp"
+#include "diskpp/mesh/mesh_dual.hpp"
 #include "diskpp/quadratures/quadratures.hpp"
 #include "diskpp/solvers/direct_solvers.hpp"
 #include "diskpp/solvers/eigensolvers.hpp"
 #include "diskpp/output/silo.hpp"
 #include "diskpp/methods/hho_slapl.hpp"
+#include "diskpp/loaders/loader.hpp"
 #include "sgr/sgr.hpp"
 
 #include "bm.hpp"
@@ -35,9 +37,11 @@ int main(int argc, char **argv)
     double min_eigval = 1;
     double max_eigval = 100;
     size_t subspace_size = 20;
+    const char *mesh_filename = nullptr;
+    bool use_dual = false;
 
     int ch;
-    while ( (ch = getopt(argc, argv, "d:l:r:sm:M:S:")) != -1 )
+    while ( (ch = getopt(argc, argv, "Dd:l:r:sm:M:S:g:")) != -1 )
     {
         switch(ch)
         {
@@ -69,6 +73,14 @@ int main(int argc, char **argv)
                 subspace_size = std::stoull(optarg);
                 break;
 
+            case 'g':
+                mesh_filename = optarg;
+                break;
+
+            case 'D':
+                use_dual = true;
+                break;
+
             case '?':
             default:
                 std::cout << "Invalid option" << std::endl;
@@ -84,12 +96,27 @@ int main(int argc, char **argv)
     using bmgradient = typename bmcd::gradient_type;
 
     mesh_type msh;
-    auto mesher = disk::make_fvca5_hex_mesher(msh);
-    mesher.make_level(level);
-    auto avgh = disk::average_diameter(msh);
 
-    if (shake_mesh) {
-        disk::shake(msh, avgh/divisor, seed);
+    if (not mesh_filename) {
+        auto mesher = disk::make_fvca5_hex_mesher(msh);
+        mesher.make_level(level);
+        auto avgh = disk::average_diameter(msh);
+
+        if (shake_mesh) {
+            disk::shake(msh, avgh/divisor, seed);
+        }
+    } else {
+        if (use_dual) {
+            disk::triangular_mesh<T> pmsh;
+            disk::gmsh_geometry_loader<disk::triangular_mesh<T>> loader;
+            loader.read_mesh(mesh_filename);
+            loader.populate_mesh(pmsh);
+            msh = compute_dual(pmsh);
+        } else {
+            disk::gmsh_geometry_loader<mesh_type> loader;
+            loader.read_mesh(mesh_filename);
+            loader.populate_mesh(msh);
+        }
     }
 
     disk::silo_database silo;
