@@ -12,8 +12,12 @@ install(TARGETS bm RUNTIME DESTINATION bin)
 
 add_executable(bm_poisson src/bm_poisson.cpp)
 target_link_libraries(bm_poisson diskpp::diskpp)
-install(TARGETS bm RUNTIME DESTINATION bin)
+install(TARGETS bm_poisson RUNTIME DESTINATION bin)
 
 add_executable(bm_lapl_eigs src/bm_lapl_eigs.cpp)
 target_link_libraries(bm_lapl_eigs diskpp::diskpp)
-install(TARGETS bm RUNTIME DESTINATION bin)
+install(TARGETS bm_lapl_eigs RUNTIME DESTINATION bin)
+
+add_executable(bm_tests src/bm_tests.cpp)
+target_link_libraries(bm_tests diskpp::diskpp)
+install(TARGETS bm_tests RUNTIME DESTINATION bin)

@@ -105,6 +105,7 @@ int main(int argc, char **argv)
     using bmcd = disk::bm_cell_data<mesh_type>;
     using bmbasis = typename bmcd::basis_type;
     using bmgradient = typename bmcd::gradient_type;
+    using plotmesh_type = disk::simplicial_mesh<T, 2>;
 
     mesh_type msh;
     
@@ -169,6 +170,11 @@ int main(int argc, char **argv)
     disk::solvers::sparse_lu(assm.LHS, assm.RHS, sol);
 
     std::vector<T> u_data;
+    std::vector<T> pvtx;
+    std::vector<T> area;
+
+    Eigen::Matrix<T, Eigen::Dynamic, 2> vecs;
+    vecs.resize(msh.cells_size(), 2);
 
     T L2err = 0.0;
     auto u = solution<mesh_type>();
@@ -189,9 +195,45 @@ int main(int argc, char **argv)
             auto uh = locsol.dot(B2);
             L2err += qp.weight() * (uh - u(qp.point())) * (uh - u(qp.point()));
         }
+
+        pvtx.push_back( cdata.pivot_idx );
+        auto pts = points(msh, cl);
+        disk::static_vector<T,2> v = (pts[cdata.pivot_idx] - barycenter(msh, cl)).to_vector();
+        vecs.row(i) = v;
+        area.push_back( disk::signed_shoelace(msh, cl) );
     }
 
     silo.add_variable("mesh", "u", u_data, disk::zonal_variable_t);
+    silo.add_variable("mesh", "pvtx", pvtx, disk::zonal_variable_t);
+    silo.add_variable("mesh", "ptrs", vecs, disk::zonal_variable_t);
+    silo.add_variable("mesh", "area", area, disk::zonal_variable_t);
+
+    plotmesh_type pltmsh;
+    disk::submesh_via_gmsh(msh, pltmsh, 0.1);
+    silo.add_mesh(pltmsh, "plotmesh");
+
+    std::vector<T> u_fine;
+    u_fine.resize(pltmsh.points_size());
+
+    for (auto& pcl : pltmsh) {
+        auto di = pltmsh.domain_info(pcl);
+        auto id = di.id();
+
+        const auto& cl = msh.cell_at(id);
+        auto clofs = offset(msh, cl);
+
+        const bmcd& cdata = local_cell_data[clofs];
+
+        auto ptids = pcl.point_ids();
+        for (size_t i = 0; i < ptids.size(); i++) {
+            auto pt = pltmsh.point_at(ptids[i]);
+            auto [B1, gB1] = cdata.eval_bases(pt);
+            auto locsol = assm.take_local_solution(msh, cl, sol);
+            u_fine[ ptids[i] ] = locsol.dot(B1);
+        }
+    }
+
+    silo.add_variable("plotmesh", "u_fine", u_fine, disk::nodal_variable_t);
 
     std::cout << "h = " << disk::average_diameter(msh) << ", ";
     std::cout << "L2 error = " << std::sqrt(L2err) << std::endl;

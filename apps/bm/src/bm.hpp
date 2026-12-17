@@ -49,9 +49,30 @@ using cmat = disk::dynamic_matrix<
 
 } // namespace priv
 
+template<disk::mesh_2D Mesh>
+typename Mesh::coordinate_type
+signed_shoelace(const Mesh& msh, const typename Mesh::cell_type& cl)
+{
+    using scal = Mesh::coordinate_type;
+
+    scal signed_area = 0.0;
+    auto pts = points(msh, cl);
+
+    for (size_t i = 0; i < pts.size(); ++i) {
+        const auto& curr = pts[i];
+        const auto& next = pts[(i + 1) % pts.size()];
+
+        signed_area += curr.x() * next.y()
+                     - next.x() * curr.y();
+    }
+
+    return signed_area / 2.0;
+}
+
 template<typename It>
 void rot(It begin, It end, size_t pivot_pos)
 {
+    assert(pivot_pos < std::distance(begin,end));
     if (pivot_pos <= PIVOT_VERTEX_POS) {
         std::rotate(begin, end - (PIVOT_VERTEX_POS-pivot_pos), end);
     } else {
@@ -62,6 +83,7 @@ void rot(It begin, It end, size_t pivot_pos)
 template<typename It>
 void unrot(It begin, It end, size_t pivot_pos)
 {
+    assert(pivot_pos < std::distance(begin,end));
     if (pivot_pos <= PIVOT_VERTEX_POS) {
         std::rotate(begin, begin + (PIVOT_VERTEX_POS-pivot_pos), end);
     } else {
@@ -87,6 +109,9 @@ struct bm_cell_data
     priv::rvec<Mesh>    edge_lengths;
     priv::cmat<Mesh>    alpha;
     std::vector<point_type>     face_barycenters;
+    std::vector<size_t> face_offsets;
+    std::vector<size_t> local_face_offsets;
+    std::vector<size_t> conv;
 
     using basis_type = priv::rvec<Mesh>;
     using gradient_type = priv::rgrad<Mesh>;
@@ -114,12 +139,40 @@ private:
                 pivot_idx = i;
             }
         }
+        assert(pivot_idx < cosines.size());
         
         rot(cosines.begin(), cosines.end(), pivot_idx);
     }
 
     void compute_complex_vertices(const mesh_type& msh, const cell_type& cl)
     {   
+        using face_type = typename mesh_type::face_type;
+        using node_id_type = typename mesh_type::node_type::id_type;
+
+        auto ptids = cl.point_ids();
+        for (size_t i = 0; i < ptids.size(); i++) {
+            auto p1 = ptids[i];
+            auto p2 = ptids[(i+1)%ptids.size()];
+            auto fc = face_type(node_id_type{p1},node_id_type{p2});
+            face_offsets.push_back( offset(msh, fc) );
+        }
+
+        auto fcs = faces(msh, cl);
+        local_face_offsets.resize( face_offsets.size() );
+        for (size_t i = 0; i < fcs.size(); i++) {
+            local_face_offsets[i] = offset(msh, fcs[i]);
+        }
+
+        conv.resize( face_offsets.size() );
+        for (size_t i = 0; i < fcs.size(); i++) {
+            for (size_t j = 0; j < fcs.size(); j++) {
+                if (face_offsets[i] == local_face_offsets[j]) {
+                    conv[i] = j;
+                }
+            }
+        }
+
+
         auto pts = points(msh, cl);
         complex_vertices = priv::cvec<mesh_type>::Zero(pts.size());
         std::transform(pts.begin(), pts.end(), complex_vertices.begin(),
@@ -256,6 +309,11 @@ public:
         return std::tuple{bt, bxt, byt};
     }
 
+    auto eval_btilde(const point_type& pt) const
+    {
+        return eval_btilde(complex{pt.x(), pt.y()});
+    }
+
     auto eval_b(const complex& z) const
     {
         auto [bt, bxt, byt] = eval_btilde(z);
@@ -282,7 +340,7 @@ public:
         point_type v2 = c2p(complex_vertices(1));
         point_type v3 = c2p(complex_vertices(2));
 
-        auto invAreaT = 1./(det(v2-v1,v3-v1)/2.0);
+        auto invAreaT = 2.0/det(v2-v1,v3-v1);
         auto m1 = (v1+v3)/2.0;
         auto m2 = (v2+v1)/2.0;
         auto m3 = (v3+v2)/2.0;
@@ -356,8 +414,8 @@ public:
         priv::rgrad<Mesh> gBret = priv::rgrad<Mesh>::Zero(Ne, 2);
 
         for (size_t i = 0; i < Ne; i++) {
-            Bret(i) = B(shift[i]);
-            gBret.row(i) = gB.row(shift[i]); 
+            Bret(conv[i]) = B(shift[i]);
+            gBret.row(conv[i]) = gB.row(shift[i]); 
         }
 
         return std::pair{Bret, gBret};

@@ -683,12 +683,6 @@ class gmsh_geometry_loader<generic_mesh<T,2>> : public mesh_loader<generic_mesh<
                     
                     poly.subdom = subdomain_descriptor(subdom_id, tag);
                     m_polys.push_back(poly);
-
-                    if (elemType == QUADRANGLE4) {
-                        std::cout
-                            << sgr::printc(poly.nodes.begin(), poly.nodes.end())
-                            << std::endl;
-                    }
                 }
             }
 

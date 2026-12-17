@@ -41,6 +41,9 @@ add_library(diskpp SHARED ${LIBDISKPP_SOURCES})
 find_package(Eigen3 REQUIRED)
 target_link_libraries(diskpp INTERFACE Eigen3::Eigen)
 
+find_package(LAPACK REQUIRED)
+target_link_libraries(diskpp INTERFACE ${LAPACK_LIBRARIES})
+
 ######################################################################
 ## Find Spectra
 add_subdirectory(contrib/spectra)
