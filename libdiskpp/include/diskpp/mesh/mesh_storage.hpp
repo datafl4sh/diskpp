@@ -23,6 +23,7 @@
 #pragma once
 
 #include <vector>
+#include <map>
 
 #include "ident.hpp"
 #include "point.hpp"
@@ -142,6 +143,9 @@ struct mesh_storage<T, 3, StorageClass>
     std::vector<subdomain_descriptor>               subdomain_info;
     std::vector<boundary_descriptor>                boundary_info;
 
+    std::map<std::string, std::vector<size_t>>      subdomain_groups;
+    std::map<std::string, std::vector<size_t>>      boundary_groups;                               
+
     void statistics(void) const
     {
         std::cout << "This is a storage for a 3D mesh" << std::endl;
@@ -183,6 +187,9 @@ struct mesh_storage<T, 2, StorageClass>
     std::vector<subdomain_descriptor>               subdomain_info;
     std::vector<boundary_descriptor>                boundary_info;
 
+    std::map<std::string, std::vector<size_t>>      subdomain_groups;
+    std::map<std::string, std::vector<size_t>>      boundary_groups;
+
     void statistics(void) const
     {
         std::cout << "This is a storage for a 2D mesh" << std::endl;
@@ -221,6 +228,9 @@ struct mesh_storage<T, 1, StorageClass>
 
     std::vector<subdomain_descriptor>               subdomain_info;
     std::vector<boundary_descriptor>                boundary_info;
+
+    std::map<std::string, std::vector<size_t>>      subdomain_groups;
+    std::map<std::string, std::vector<size_t>>      boundary_groups;
 
     void statistics(void) const
     {

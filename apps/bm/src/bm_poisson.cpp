@@ -21,7 +21,10 @@
 #include "diskpp/solvers/eigensolvers.hpp"
 #include "diskpp/output/silo.hpp"
 #include "diskpp/methods/hho_slapl.hpp"
+#include "diskpp/loaders/loader.hpp"
 #include "sgr/sgr.hpp"
+
+#include "sol/sol.hpp"
 
 #include "bm.hpp"
 
@@ -57,12 +60,14 @@ int main(int argc, char **argv)
     double divisor = 10.0;
     size_t level = 1;
     std::optional<unsigned int> seed;
+    const char *mesh_filename = nullptr;
+    bool use_dual = false;
 
     int ch;
-    while ( (ch = getopt(argc, argv, "d:l:r:s")) != -1 )
+    while ( (ch = getopt(argc, argv, "Dd:g:l:r:s")) != -1 )
     {
         switch(ch)
-        {
+        {       
             case 'd':
                 divisor = std::abs(std::stod(optarg));
                 break;
@@ -77,6 +82,14 @@ int main(int argc, char **argv)
 
             case 's':
                 shake_mesh = true;
+                break;
+
+            case 'D':
+                use_dual = true;
+                break;
+
+            case 'g':
+                mesh_filename = optarg;
                 break;
 
             case '?':
@@ -94,8 +107,24 @@ int main(int argc, char **argv)
     using bmgradient = typename bmcd::gradient_type;
 
     mesh_type msh;
-    auto mesher = disk::make_fvca5_hex_mesher(msh);
-    mesher.make_level(level);
+    
+    if (not mesh_filename) {
+        auto mesher = disk::make_fvca5_hex_mesher(msh);
+        mesher.make_level(level);
+    } else {
+        if (use_dual) {
+            disk::triangular_mesh<T> pmsh;
+            disk::gmsh_geometry_loader<disk::triangular_mesh<T>> loader;
+            loader.read_mesh(mesh_filename);
+            loader.populate_mesh(pmsh);
+            msh = compute_dual(pmsh);
+        } else {
+            disk::gmsh_geometry_loader<mesh_type> loader;
+            loader.read_mesh(mesh_filename);
+            loader.populate_mesh(msh);
+        }
+    }
+
     auto avgh = disk::average_diameter(msh);
 
     if (shake_mesh) {

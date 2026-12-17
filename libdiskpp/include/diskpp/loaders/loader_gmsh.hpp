@@ -13,10 +13,44 @@
 #include "gmsh.h"
 
 #include "diskpp/mesh/mesh_storage.hpp"
+#include "sgr/sgr.hpp"
 
 #define INVALID_OFS ((size_t) (~0))
 
 namespace disk {
+
+namespace priv {
+
+void
+gmsh_get_physical_groups(
+    std::map<std::string, std::vector<size_t>>& subdomain_groups,
+    std::map<std::string, std::vector<size_t>>& boundary_groups,
+    size_t dim)
+{
+    gmsh::vectorpair pgroups;
+
+    gmsh::model::getPhysicalGroups(pgroups, dim);
+    for (const auto& [dim, tag] : pgroups) {
+        std::string name;
+        gmsh::model::getPhysicalName(dim, tag, name);
+        std::vector<int> entityTags;
+        gmsh::model::getEntitiesForPhysicalGroup(dim, tag, entityTags);
+        auto& dest = subdomain_groups[name];
+        dest.insert(dest.end(), entityTags.begin(), entityTags.end());
+    }
+
+    gmsh::model::getPhysicalGroups(pgroups, dim-1);
+    for (const auto& [dim, tag] : pgroups) {
+        std::string name;
+        gmsh::model::getPhysicalName(dim, tag, name);
+        std::vector<int> entityTags;
+        gmsh::model::getEntitiesForPhysicalGroup(dim, tag, entityTags);
+        auto& dest = boundary_groups[name];
+        dest.insert(dest.end(), entityTags.begin(), entityTags.end());
+    }
+}
+
+} //namespace priv
 
 template<typename Mesh>
 class gmsh_geometry_loader;
@@ -41,6 +75,9 @@ class gmsh_geometry_loader<simplicial_mesh<T,3>> : public mesh_loader<simplicial
     std::vector<std::pair<volume_type, subdomain_descriptor>>   tmp_volumes;
 
     std::vector<size_t>     node_tag2ofs;
+
+    std::map<std::string, std::vector<size_t>>      subdomain_groups;
+    std::map<std::string, std::vector<size_t>>      boundary_groups;
 
     void gmsh_get_nodes()
     {
@@ -227,6 +264,8 @@ public:
         gmsh_get_nodes();
         gmsh_get_elements();
         detect_boundary_faces();
+        priv::gmsh_get_physical_groups(subdomain_groups, boundary_groups,
+            mesh_type::dimension);
 
         gmsh::finalize();
         return true;
@@ -258,6 +297,9 @@ public:
         storage->volumes = std::move(vols);
         storage->subdomain_info = std::move(subdoms);
 
+        storage->subdomain_groups = std::move(subdomain_groups);
+        storage->boundary_groups = std::move(boundary_groups);
+
         mark_internal_faces(msh);
 
         return true;
@@ -282,6 +324,10 @@ class gmsh_geometry_loader<simplicial_mesh<T,2>> : public mesh_loader<simplicial
     std::vector<std::pair<surface_type, subdomain_descriptor>>   tmp_surfaces;
 
     std::vector<size_t>     node_tag2ofs;
+
+    std::map<std::string, std::vector<size_t>>      subdomain_groups;
+    std::map<std::string, std::vector<size_t>>      boundary_groups;
+
 
     void gmsh_get_nodes()
     {
@@ -442,6 +488,8 @@ public:
         gmsh_get_nodes();
         gmsh_get_elements();
         detect_boundary_edges();
+        priv::gmsh_get_physical_groups(subdomain_groups, boundary_groups,
+            mesh_type::dimension);
 
         gmsh::finalize();
         return true;
@@ -464,6 +512,8 @@ public:
         gmsh_get_nodes();
         gmsh_get_elements();
         detect_boundary_edges();
+        priv::gmsh_get_physical_groups(subdomain_groups, boundary_groups,
+            mesh_type::dimension);
 
         return true;
     }
@@ -492,6 +542,9 @@ public:
 
         storage->surfaces = std::move(surfs);
         storage->subdomain_info = std::move(subdoms);
+
+        storage->subdomain_groups = std::move(subdomain_groups);
+        storage->boundary_groups = std::move(boundary_groups);
 
         mark_internal_faces(msh);
 
@@ -544,6 +597,9 @@ class gmsh_geometry_loader<generic_mesh<T,2>> : public mesh_loader<generic_mesh<
 
 
     std::vector<size_t>     node_tag2ofs;
+
+    std::map<std::string, std::vector<size_t>>      subdomain_groups;
+    std::map<std::string, std::vector<size_t>>      boundary_groups;
 
     void gmsh_get_nodes()
     {
@@ -627,6 +683,12 @@ class gmsh_geometry_loader<generic_mesh<T,2>> : public mesh_loader<generic_mesh<
                     
                     poly.subdom = subdomain_descriptor(subdom_id, tag);
                     m_polys.push_back(poly);
+
+                    if (elemType == QUADRANGLE4) {
+                        std::cout
+                            << sgr::printc(poly.nodes.begin(), poly.nodes.end())
+                            << std::endl;
+                    }
                 }
             }
 
@@ -704,6 +766,8 @@ public:
         gmsh_get_nodes();
         gmsh_get_elements();
         detect_boundary_edges();
+        priv::gmsh_get_physical_groups(subdomain_groups, boundary_groups,
+            mesh_type::dimension);
 
         gmsh::finalize();
         return true;
@@ -726,6 +790,8 @@ public:
         gmsh_get_nodes();
         gmsh_get_elements();
         detect_boundary_edges();
+        priv::gmsh_get_physical_groups(subdomain_groups, boundary_groups,
+            mesh_type::dimension);
 
         return true;
     }
@@ -779,6 +845,8 @@ public:
         storage->subdomain_info.resize(tmp_surfaces.size());
         std::transform(tmp_surfaces.begin(), tmp_surfaces.end(), storage->subdomain_info.begin(), get_id);
 
+        storage->subdomain_groups = std::move(subdomain_groups);
+        storage->boundary_groups = std::move(boundary_groups);
 
         mark_internal_faces(msh);
 

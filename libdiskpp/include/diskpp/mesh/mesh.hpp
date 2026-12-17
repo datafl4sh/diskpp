@@ -661,6 +661,38 @@ public:
         return bs->points[point_num];
     }
 
+    /* This is mostly meant to interface with GMSH Physical Entities.
+     * It returns the list of TAGS of the d-dimensional entities grouped
+     * under the Physical Entity named "name"
+     */
+    std::optional<std::vector<size_t>>
+    subdomains_in_group(const std::string& name) {
+        auto bs = this->backend_storage();
+        const auto& sgs = bs.subdomain_groups;
+        auto itor = sgs.find(name);
+        if (itor != sgs.end()) {
+            return itor->second;
+        }
+
+        return {};
+    }
+
+    /* This is mostly meant to interface with GMSH Physical Entities.
+     * It returns the list of TAGS of the (d-1)-dimensional entities grouped
+     * under the Physical Entity named "name"
+     */
+    std::optional<std::vector<size_t>>
+    boundaries_in_group(const std::string& name) {
+        auto bs = this->backend_storage();
+        const auto& bgs = bs.boundary_groups;
+        auto itor = bgs.find(name);
+        if (itor != bgs.end()) {
+            return itor->second;
+        }
+
+        return {};
+    }
+
     void statistics(void) const
     {
         this->backend_storage()->statistics();

@@ -100,11 +100,6 @@ int main(int argc, char **argv)
     if (not mesh_filename) {
         auto mesher = disk::make_fvca5_hex_mesher(msh);
         mesher.make_level(level);
-        auto avgh = disk::average_diameter(msh);
-
-        if (shake_mesh) {
-            disk::shake(msh, avgh/divisor, seed);
-        }
     } else {
         if (use_dual) {
             disk::triangular_mesh<T> pmsh;
@@ -117,6 +112,11 @@ int main(int argc, char **argv)
             loader.read_mesh(mesh_filename);
             loader.populate_mesh(msh);
         }
+    }
+
+    if (shake_mesh) {
+        auto avgh = disk::average_diameter(msh);
+        disk::shake(msh, avgh/divisor, seed);
     }
 
     disk::silo_database silo;

@@ -251,6 +251,12 @@ public:
         std::swap(storage->surfaces, new_surfaces);
         storage->subdomain_info.resize( storage->surfaces.size() );
     }
+
+    void make_level(size_t l) {
+        for (size_t i = 0; i < l; i++) {
+            refine();
+        }
+    }
 };
 
 template<typename T>
@@ -522,6 +528,12 @@ class simple_mesher<tetrahedral_mesh<T>>
         assert(storage->surfaces.size() == expected_surfaces);
         storage->subdomain_info.resize( storage->volumes.size() );
     }
+
+    void make_level(size_t l) {
+        for (size_t i = 0; i < l; i++) {
+            refine();
+        }
+    }
 };
 
 template<typename T>
@@ -727,12 +739,13 @@ public:
         std::swap(storage->surfaces, new_surfaces);
         storage->subdomain_info.resize( storage->surfaces.size() );
     }
+
+    void make_level(size_t l) {
+        for (size_t i = 0; i < l; i++) {
+            refine();
+        }
+    }
 };
-
-
-
-
-
 
 
 template<typename T>
@@ -1050,15 +1063,13 @@ public:
         storage->boundary_info.resize(storage->surfaces.size());
         storage->subdomain_info.resize( storage->volumes.size() );
     }
+
+    void make_level(size_t l) {
+        for (size_t i = 0; i < l; i++) {
+            refine();
+        }
+    }
 };
-
-
-
-
-
-
-
-
 
 template<typename Mesh>
 auto make_simple_mesher(Mesh& msh)
